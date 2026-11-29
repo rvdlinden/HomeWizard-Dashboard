@@ -13,6 +13,9 @@ De data komt uit de HomeWizard-integratie die je al in HA hebt draaien.
   stand-by niet meetelt) en stromend water (blauw) zodra de watermeter doorstroming meet. De batterijstapel toont het aantal gevonden batterijen (max. 4).
 - **Week, Maand en Jaar** als gegroepeerde staafgrafieken zoals de app (afname, teruglevering,
   zelfvoorzienend, laden en ontladen naast elkaar); Maand toont staven per weeknummer.
+- **Vorig jaar vergelijken:** met de klok-knop links in de datumnavigatie verschijnt in Week,
+  Maand en Jaar per staafkleur een dunne, lichtere lijn met dezelfde periode een jaar eerder
+  (week 48 tegenover week 48). Niet bij Overvoltage. De keuze wordt per apparaat onthouden.
 - **Detailscherm per grafiek:** tik op het icoon van een kaart. Schermvullend met legenda, de
   geselecteerde staaf met alle waarden en de waarde boven elke staaf; kantel je telefoon voor een
   liggende weergave. De terug-pijl (of de terugknop) brengt je terug.
