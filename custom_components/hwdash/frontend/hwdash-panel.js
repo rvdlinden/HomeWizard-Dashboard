@@ -3,7 +3,7 @@
  * Zelfde weergave als de HomeWizard Energy-app; alle data via de HA-sessie
  * (hass.states en hass.callWS), dus zonder tokens of losse servers.
  * ===================================================================== */
-const HWDASH_VERSION = "1.2.1";
+const HWDASH_VERSION = "1.3.0";
 const CHART_URL = new URL("./chart.umd.min.js", import.meta.url).href;
 
 function loadChart() {
@@ -449,6 +449,7 @@ ha-menu-button{--mdc-icon-button-size:40px;color:var(--txt)}
 .cr{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap;padding-top:2px}
 .cr svg.ic{width:24px;height:24px}
 .ro{min-height:19px;font-size:13px;color:var(--mut);padding:2px 12px 0;white-space:nowrap;overflow:hidden}
+.ro .vj,#dro .vj{color:var(--mut);font-size:.85em}
 .ro b{color:var(--txt);font-weight:600;margin-right:6px}
 .cc{position:relative;height:190px}
 .cmsg{color:var(--mut);text-align:center;padding:10px 20px 0;font-size:13px}
@@ -461,6 +462,8 @@ ha-menu-button{--mdc-icon-button-size:40px;color:var(--txt)}
 .dn button{width:38px;height:38px;display:grid;place-items:center}
 .dn button svg{width:22px;height:22px}
 .dn button:disabled{opacity:.25}
+.dn .nprevyr{border-radius:50%;color:#8a8a90}
+.dn .nprevyr.on{color:#fff;background:#ffffff1f}
 .nlabel{font-size:16px;min-width:130px;text-align:center}
 .tabs{display:flex;background:#0a0a0c;border-radius:999px;padding:3px}
 .tabs button{flex:1;padding:6px 0;border-radius:999px;color:#d6d6da;font-size:13px}
@@ -523,6 +526,7 @@ ha-menu-button{--mdc-icon-button-size:40px;color:var(--txt)}
 `;
 
 const NAV = `<div class="dn">
+    <button class="nprevyr" aria-label="Vorig jaar tonen" title="Vorig jaar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 3.5V8h4.5"/><path d="M12 7.5V12l3 2"/></svg></button>
     <button class="nprev" aria-label="Vorige"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg></button>
     <span class="nlabel"></span>
     <button class="nnext" aria-label="Volgende"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5l7 7-7 7"/></svg></button>
@@ -660,6 +664,9 @@ function grad(col, top="ee", bottom="30"){
     g.addColorStop(0,col+top); g.addColorStop(1,col+bottom); return g;
   };
 }
+// lichtere tint van een kleur (voor de lijnen van vorig jaar)
+const lighten = (hex, f) => "#"+[16,8,0].map(sh=>{ const v=parseInt(hex.slice(1),16)>>sh&255;
+  return Math.round(v+(255-v)*f).toString(16).padStart(2,"0"); }).join("");
 function ds(label, data, col, o={}){
   const line = o.type!=="bar";
   // staven zoals de app: smal, afgeronde bovenkant, kleurverloop met een lichte rand; meerdere reeksen naast elkaar
@@ -814,6 +821,16 @@ function mountDashboard(host, root, data){
     const ys=yearStart(a, data.cfg.jaar_start);          // contractjaar: 2026/2027, kalenderjaar: 2026
     return ys.getMonth()===0 && ys.getDate()===1 ? String(ys.getFullYear()) : `${ys.getFullYear()}/${ys.getFullYear()+1}`;
   }
+  // vorig jaar: dezelfde periode een jaar eerder (week: 52 weken terug, dus zelfde weeknummer en weekdagen)
+  function prevAnchor(){
+    const a=new Date(st.anchor);
+    if(st.period==="week") a.setDate(a.getDate()-364); else a.setFullYear(a.getFullYear()-1);
+    return a;
+  }
+  async function loadPrev(){
+    if(!st.prevOn || !["week","month","year"].includes(st.period)) return null;
+    try{ return await data.period(st.period, iso(prevAnchor())); }catch(e){ return null; }
+  }
   async function loadPeriod(){
     clearInterval(st.timer);
     $$(".tabs button").forEach(b=>b.classList.toggle("on", b.dataset.p===st.period));
@@ -821,12 +838,13 @@ function mountDashboard(host, root, data){
     if(st.period==="nu"){ st.data=null; msg(""); drawLive(); return; }
     $$(".nlabel").forEach(e=>e.textContent = dateLabel());
     $$(".nnext,.nlast").forEach(e=>e.disabled = isCurrent());
-    st.data=null; renderHero(); msg("Laden…");
+    $$(".nprevyr").forEach(e=>{ e.classList.toggle("hidden", st.period==="day"); e.classList.toggle("on", st.prevOn); });
+    st.data=null; st.prev=null; renderHero(); msg("Laden…");
     const want = `${st.period}|${iso(st.anchor)}`; st.want = want;
     try{
-      const d = await data.period(st.period, iso(st.anchor));
+      const [d, prev] = await Promise.all([data.period(st.period, iso(st.anchor)), loadPrev()]);
       if(st.want!==want) return;
-      st.data=d; msg(""); drawPeriod();
+      st.data=d; st.prev=prev; msg(""); drawPeriod();
     }catch(e){ msg(e.message); }
     if(isCurrent()) st.timer=setInterval(async()=>{
       try{ st.data = await data.period(st.period, iso(st.anchor)); drawPeriod(); }catch(e){}
@@ -948,14 +966,17 @@ function mountDashboard(host, root, data){
         : d.view==="year" ? yearLabel(dt, d.ends?.[i]) : d.view==="month" ? `Week ${d.labels[i]}`
         : `${DAGEN[dt.getDay()]} ${dt.getDate()} ${MAANDEN[dt.getMonth()]}`;
     }
-    const vals = p.filter(x=>x.raw!=null).map(x=>{
+    const fmt = x=>{
       const ds=x.dataset, u=ds.unit, v=Math.abs(x.raw);
       const s = u==="W"? fW(v)+" W" : u==="V"? v.toFixed(1)+" V" : u==="%"? Math.round(v)+"%" : u==="L"? Math.round(v)+" L"
         : u==="L/min"? v.toFixed(1)+" L/min" : f1(v)+" kWh";
       if(detail){ const v2 = u==="kWh" ? v.toLocaleString("nl-NL",{minimumFractionDigits:2,maximumFractionDigits:2})+" kWh" : s;
         return `<span style="color:${ds._col}">${ds.sym||"●"} ${v2}</span>`; }
       return `<span style="color:${ds._col}">● ${s}</span>`;
-    }).join(detail?"":"&nbsp;&nbsp;");
+    };
+    const cur=p.filter(x=>x.raw!=null && !x.dataset._prev), prv=p.filter(x=>x.raw!=null && x.dataset._prev);
+    const sep=detail?"":"&nbsp;&nbsp;";
+    const vals = cur.map(fmt).join(sep) + (prv.length ? `${sep}<span class="vj">vorig jaar</span>${sep}`+prv.map(fmt).join(sep) : "");
     ro.innerHTML = `<b>${when}</b>${vals}`;
   }
 
@@ -1049,7 +1070,24 @@ function mountDashboard(host, root, data){
   function drawPeriod(){
     const d=st.data; if(!d || st.period==="nu") return;
     renderHero();
-    renderCards(periodCards(d), d.labels, d.step!=null, false);
+    renderCards(withPrevYear(periodCards(d), d), d.labels, d.step!=null, false);
+  }
+  // per gekleurde staaf een dunne, lichtere lijn met dezelfde periode van vorig jaar (achter de staven);
+  // niet voor Overvoltage (c.flat) en niet voor het laadniveau
+  function withPrevYear(cards, d){
+    const pv=st.prev; if(!pv || d.step!=null) return cards;
+    const prevCards=Object.fromEntries(periodCards(pv).map(c=>[c.id,c])), n=d.labels.length;
+    return cards.map(c=>{
+      const pc=prevCards[c.id]; if(!pc || c.flat) return c;
+      const lines=c.datasets.filter(x=>x.type==="bar").map((b,i)=>{
+        const src=pc.datasets.find(x=>x.label===b.label); if(!src) return null;
+        const col=lighten(b._col,.45);
+        return {label:b.label+" vorig jaar", type:"line", data:Array.from({length:n},(_,k)=>src.data[k]??null),
+          borderColor:col, backgroundColor:"transparent", borderWidth:1.5, pointRadius:1.8, pointBackgroundColor:col,
+          pointHitRadius:6, tension:.3, cubicInterpolationMode:"monotone", fill:false, order:1, stack:"vj"+i, unit:b.unit, sym:b.sym, _col:col, _prev:true};
+      }).filter(Boolean);
+      return {...c, datasets:c.datasets.concat(lines)};
+    });
   }
   function drawLive(){
     const L=st.live;
@@ -1098,6 +1136,11 @@ function mountDashboard(host, root, data){
   $$(".tabs button").forEach(b=>b.onclick=()=>{ st.period=b.dataset.p; st.anchor=today(); loadPeriod(); });
   $$(".nprev").forEach(b=>b.onclick=()=>shift(-1)); $$(".nnext").forEach(b=>b.onclick=()=>shift(1));
   $$(".nlast").forEach(b=>b.onclick=()=>{ st.anchor=today(); loadPeriod(); });
+  try{ st.prevOn = localStorage.getItem("hwdash-vorigjaar")==="1"; }catch(e){ st.prevOn=false; }
+  $$(".nprevyr").forEach(b=>b.onclick=()=>{
+    st.prevOn=!st.prevOn; try{ localStorage.setItem("hwdash-vorigjaar", st.prevOn?"1":"0"); }catch(e){}
+    loadPeriod();
+  });
 
   /* thema: de knop rechtsboven onthoudt de keuze per apparaat; anders geldt de optie uit Configureren
      (licht, donker of volg Home Assistant) */
