@@ -145,6 +145,11 @@ async def test_eigen_rekenmodel(
     assert res["nota"]["totaal"] == pytest.approx(res["totaal"] + res["nota"]["correctie"], abs=0.01)
     assert res["leverancier"] == "Eneco dynamisch" and res["systeembeheerder"] == "Stedin t/m 3x25 A"
 
+    # oude periode zonder prijzen: Nord Pool kan niet zo ver terug en EnergyZero is er niet
+    verbinding = await _ws(hass, start="2024-03-01", eind="2024-04-01", afname=[AFNAME])
+    res = verbinding.send_result.call_args[0][1]
+    assert res["prijzen"]["bezig"] is False and res["prijzen"]["bronnen"]["energyzero"] is False
+
     # ongeldige invoer
     from custom_components.hwdash.kosten import ws_kosten
     with pytest.raises(Exception):
@@ -186,3 +191,39 @@ async def test_teken_batterij_ook_oude_waarden(hass: HomeAssistant, recorder_moc
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert paneel.call_args.kwargs["config"]["battery_power_sign"] == teken
+
+
+async def test_oude_prijzen_via_energyzero(
+    hass: HomeAssistant, recorder_mock: Recorder, freezer: FrozenDateTimeFactory, paneel
+) -> None:
+    """Open je een oude periode, dan worden de ontbrekende uurprijzen op de achtergrond opgehaald."""
+    await hass.config.async_set_time_zone("Europe/Amsterdam")
+    freezer.move_to("2026-06-03T10:30:00+02:00")
+    gevraagd: list[str] = []
+
+    async def energyzero(call: ServiceCall):
+        dag = datetime.fromisoformat(call.data["start"]).date()
+        gevraagd.append(dag.isoformat())
+        begin = datetime(dag.year, dag.month, dag.day, tzinfo=dt_util.get_default_time_zone()).astimezone(timezone.utc)
+        return {"prices": [{"timestamp": (begin + timedelta(hours=h)).isoformat(), "price": 0.2} for h in range(24)]}
+
+    hass.services.async_register("energyzero", "get_energy_prices", energyzero, supports_response=SupportsResponse.ONLY)
+    begin = datetime(2024, 3, 4, 23, tzinfo=timezone.utc)    # 5 maart 2024 00:00 lokaal, één uur ervoor
+    _importeer(hass, AFNAME, begin, 1.0, 25)
+    await async_wait_recording_done(hass)
+
+    entry = MockConfigEntry(domain=DOMAIN, options={"prijsmodel": "eigen", "energyzero_entry": "ez1"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+    verbinding = await _ws(hass, start="2024-03-05", eind="2024-03-06", afname=[AFNAME])
+    eerste = verbinding.send_result.call_args[0][1]
+    assert "2024-03-05" in gevraagd
+    if eerste["kwaliteit"]["uren_zonder_prijs"]:      # was het ophalen nog niet klaar, dan nu wel
+        assert eerste["prijzen"]["bezig"] is True
+    verbinding = await _ws(hass, start="2024-03-05", eind="2024-03-06", afname=[AFNAME])
+    res = verbinding.send_result.call_args[0][1]
+    assert res["kwaliteit"]["uren_zonder_prijs"] == 0 and res["prijzen"]["bezig"] is False
+    assert res["dagen"][0]["posten"]["levering"] == pytest.approx(23 * 0.2 * 1.21)   # eerste uur heeft geen vorige meterstand
+    assert await hass.config_entries.async_unload(entry.entry_id)

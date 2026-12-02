@@ -178,18 +178,27 @@ een overschot gaat naar de oudste maanden, en wat overblijft krijgt verkoopvergo
 de som van de dagen staat in de kostenopbouw. Vorig jaar vergelijken rekent met dezelfde regels.
 
 Uurprijzen worden bewaard in `.storage/hwdash.prijzen`. Op de achtergrond vult de cache zich elk
-kwartier met het huidige en het vorige (afreken)jaar, maximaal 31 dagen per ronde. Uren zonder prijs
-tellen zonder variabele kosten mee; de kostenopbouw meldt hoeveel dat er zijn.
+kwartier met het huidige en het vorige (afreken)jaar, maximaal 31 dagen per ronde. Open je een
+oudere periode, dan worden de ontbrekende prijzen van die periode direct op de achtergrond opgehaald
+en werkt het scherm zichzelf bij. Nord Pool levert maximaal twee maanden terug; voor oudere prijzen is
+de EnergyZero-integratie nodig (optie *EnergyZero-koppeling*). Uren zonder prijs tellen zonder
+variabele kosten mee; de kostenopbouw meldt hoeveel dat er zijn.
 
-De tarieven staan in `custom_components/hwdash/tarieven.json` (die van een dynamisch contract van
-Eneco, de energiebelasting en de systeembeheerkosten van Stedin). Wijken jouw tarieven af, of is
-er een nieuw tarief, vul dan de optie *Eigen tarieven* in. Regels met dezelfde ingangsdatum vervangen
-de standaardregel, bijvoorbeeld:
+De tarieven staan in `custom_components/hwdash/tarieven.json`: die van een dynamisch contract van
+Eneco (vanaf november 2025), de energiebelasting en vermindering (vanaf 2023) en de
+systeembeheerkosten van Stedin (vanaf 2025). Wijken jouw tarieven af, is er een nieuw tarief, of wil
+je oudere periodes doorrekenen, vul dan de optie *Eigen tarieven* in. Alle bedragen zijn inclusief
+btw. Regels met dezelfde ingangsdatum vervangen de standaardregel; jaarbedragen vul je per jaar aan,
+bijvoorbeeld:
 
 ```json
-{"leverancier": {"inkoopvergoeding": [{"vanaf": "2027-04-01", "tarief": 0.01}],
-                 "vaste_leveringskosten_per_maand": [{"vanaf": "2027-01-01", "tarief": 6.5}]}}
+{"leverancier": {"inkoopvergoeding": [{"vanaf": "2024-01-01", "tarief": 0.02},
+                                      {"vanaf": "2027-04-01", "tarief": 0.01}],
+                 "vaste_leveringskosten_per_maand": [{"vanaf": "2024-01-01", "tarief": 6.5}]},
+ "systeembeheer": {"stedin_3x25": {"per_jaar": {"2024": 400.00}}}}
 ```
+
+De bedragen in dit voorbeeld zijn verzonnen; neem die van je eigen jaarnota of leverancier over.
 
 > Zet de prijzen in het Energie-dashboard pas uit nadat versie 2.0.0 is geïnstalleerd en het
 > eigen rekenmodel actief is (de kostenopbouw opent als je op *Kosten ›* tikt).

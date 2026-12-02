@@ -188,3 +188,27 @@ def test_aanvulling_tarieven_en_jaarbedragen():
     assert rm.lees_jaarbedragen("2026: 400,00\n2027=410") == {2026: 400.0, 2027: 410.0}
     with pytest.raises(KeyError):
         rm.Tarieven(DATA, "onbekend")
+
+
+def test_ontbrekende_tarieven_als_periode():
+    """Ontbrekende tarieven per post als één periode, niet per dag."""
+    res = rm.bereken([uur(date(2024, 3, 5), 9, 1.0, 0.0)], tarieven(), date(2024, 3, 1), date(2024, 4, 1),
+                     datetime(2024, 4, 1, tzinfo=TZ), TZ)
+    ontbrekend = res["kwaliteit"]["ontbrekende_tarieven"]
+    assert "inkoopvergoeding 2024-03-01 t/m 2024-03-31" in ontbrekend
+    assert "vaste leveringskosten 2024-03-01 t/m 2024-03-31" in ontbrekend
+    assert "systeembeheerkosten 2024" in ontbrekend
+    assert not any("energiebelasting" in x for x in ontbrekend)   # 2024 staat in de tabel
+    dag = next(d for d in res["dagen"] if d["datum"] == "2024-03-05")
+    assert dag["posten"]["energiebelasting"] == pytest.approx(0.13165, abs=1e-4)
+
+
+def test_eigen_tarieven_vullen_oude_jaren_aan():
+    extra = {"leverancier": {"inkoopvergoeding": [{"vanaf": "2024-01-01", "tarief": 0.02}],
+                             "vaste_leveringskosten_per_maand": [{"vanaf": "2024-01-01", "tarief": 6.0}]},
+             "systeembeheer": {"stedin_3x25": {"per_jaar": {"2024": 400.0}}}}
+    t = rm.Tarieven(rm.voeg_samen(DATA, extra), "stedin_3x25")
+    assert t.inkoop(date(2024, 3, 1)) == 0.02 and t.inkoop(date(2026, 3, 1)) == 0.01849
+    assert t.systeembeheer_jaar(2024) == 400.0 and t.systeembeheer_jaar(2026) == 476.76
+    res = rm.bereken([], t, date(2024, 3, 1), date(2024, 4, 1), datetime(2024, 4, 1, tzinfo=TZ), TZ)
+    assert res["kwaliteit"]["ontbrekende_tarieven"] == []

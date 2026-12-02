@@ -1,6 +1,6 @@
 {
   "_toelichting": "Openbare tarieven, inclusief btw. Elke lijst is een reeks met ingangsdatum ('vanaf'); een tarief geldt tot de volgende regel. Bedragen per jaar (energiebelasting, vermindering, systeembeheer) gelden per kalenderjaar. De leverancierstarieven zijn die van een dynamisch contract van Eneco; met de optie 'Eigen tarieven' vul je ze aan of vervang je ze zonder dit bestand aan te passen.",
-  "versie": "2026-12-01",
+  "versie": "2026-12-02",
   "btw": [
     {
       "vanaf": "2012-10-01",
@@ -70,6 +70,14 @@
     ]
   },
   "energiebelasting": {
+    "2023": {
+      "tarief": 0.15245,
+      "vermindering": 722.2006
+    },
+    "2024": {
+      "tarief": 0.13165,
+      "vermindering": 630.8456
+    },
     "2025": {
       "tarief": 0.12286,
       "vermindering": 635.1895

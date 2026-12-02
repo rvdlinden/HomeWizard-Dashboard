@@ -9,6 +9,7 @@ Op de achtergrond vult de prijscache zich met de uurprijzen van het huidige en h
 """
 from __future__ import annotations
 
+import asyncio
 import calendar
 import logging
 import time as _time
@@ -27,7 +28,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from . import rekenmodel
-from .const import DOMAIN, MAX_DAGEN_PER_VRAAG, UPDATE_MINUTEN
+from .const import DOMAIN, MAX_DAGEN_PER_VRAAG, NORDPOOL_MAX_DAGEN_TERUG, UPDATE_MINUTEN
 from .prijzen import PrijsCache, _als_datetime, uur_sleutel
 
 _LOGGER = logging.getLogger(__name__)
@@ -57,6 +58,8 @@ class KostenModel:
         self._versie = 0
         self._uitslagen: dict[tuple, tuple[int, float, dict]] = {}
         self._stop = None
+        self._vullen: dict[tuple[date, date], asyncio.Task] = {}
+        self._gevuld: dict[tuple[date, date], float] = {}   # wanneer een periode klaar was (monotonic)
 
     # ------------------------------------------------------------------ achtergrond
     async def async_start(self) -> None:
@@ -69,6 +72,58 @@ class KostenModel:
         if self._stop:
             self._stop()
             self._stop = None
+        for taak in self._vullen.values():
+            taak.cancel()
+        self._vullen.clear()
+
+    def bronnen(self) -> dict[str, bool]:
+        p = self.prijzen
+        return {"nordpool": bool(p.nordpool_entry), "energyzero": bool(p.energyzero_entry), "sensor": bool(p.prijs_sensor)}
+
+    def kan_ophalen(self, begin: date, eind: date) -> bool:
+        """Is er een prijsbron die (een deel van) deze dagen kan leveren?"""
+        b = self.bronnen()
+        recent = (dt_util.now().date() - eind).days <= NORDPOOL_MAX_DAGEN_TERUG
+        return b["energyzero"] or b["sensor"] or (b["nordpool"] and recent)
+
+    def start_vullen(self, begin: date, eind: date) -> bool:
+        """Haal de ontbrekende uurprijzen van een opgevraagde periode op de achtergrond op.
+
+        Geeft True terug zolang dat bezig is. Dagen die net geprobeerd zijn, slaat de cache over
+        (zie PrijsCache), dus zonder bron stopt het vanzelf.
+        """
+        sleutel = (begin, eind)
+        taak = self._vullen.get(sleutel)
+        if taak and not taak.done():
+            return True
+        if not self.kan_ophalen(begin, eind):
+            return False
+        if _time.monotonic() - self._gevuld.get(sleutel, -1e9) < 6 * 3600:
+            return False   # net geprobeerd; wat nu nog ontbreekt, heeft de bron niet
+
+        async def vullen() -> None:
+            tz = dt_util.get_default_time_zone()
+            try:
+                while True:
+                    voor = len(self.prijzen.uren)
+                    rest = await self.prijzen.async_bijwerken(begin, eind, tz)
+                    if len(self.prijzen.uren) != voor:
+                        self._versie += 1
+                    if not rest:
+                        break
+                    await asyncio.sleep(1)
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Ophalen van uurprijzen voor %s t/m %s mislukt", begin, eind)
+            finally:
+                self._vullen.pop(sleutel, None)
+                self._gevuld[sleutel] = _time.monotonic()
+                self._versie += 1   # opnieuw rekenen, ook om "bezig" uit de bewaarde uitkomst te halen
+
+        taak = self.hass.async_create_background_task(vullen(), f"{DOMAIN} prijzen {begin}")
+        if taak.done():    # HA start taken direct; antwoordde de bron meteen, dan is het al klaar
+            return False
+        self._vullen[sleutel] = taak
+        return True
 
     def prijs_bereik(self) -> tuple[date, date]:
         """Van het begin van vorig (afreken)jaar tot en met morgen."""
@@ -161,15 +216,27 @@ class KostenModel:
         begin = datetime.combine(start, datetime.min.time(), tz).astimezone(timezone.utc)
         einde = min(datetime.combine(eind, datetime.min.time(), tz), nu)
         uren = await self.async_uren(groepen, begin, einde) if einde > begin else []
-        uitslag = await self.hass.async_add_executor_job(
-            rekenmodel.bereken, uren, self.tarieven, start, eind, nu, tz, nota, per_uur
-        )
+        for _poging in range(2):
+            versie = self._versie
+            for i, u in enumerate(uren):     # prijzen kunnen intussen binnengekomen zijn
+                if u.markt is None and (p := self.prijzen.prijs(u.start)) is not None:
+                    uren[i] = rekenmodel.Uur(u.start, u.afname, u.terug, p, u.opwek)
+            uitslag = await self.hass.async_add_executor_job(
+                rekenmodel.bereken, uren, self.tarieven, start, eind, nu, tz, nota, per_uur
+            )
+            bezig = False
+            if uitslag["kwaliteit"]["uren_zonder_prijs"]:
+                bezig = self.start_vullen(start, min(eind - timedelta(days=1), morgen))
+            # was het ophalen meteen klaar (de bron antwoordde direct), dan nog één keer rekenen
+            if bezig or self._versie == versie:
+                break
         uitslag["leverancier"] = self.tarieven.leverancier_naam
         uitslag["systeembeheerder"] = self.tarieven.systeembeheer_naam
-        uitslag["prijzen"] = {**self.prijzen.samenvatting(), "ontbrekende_dagen": self.ontbrekende_prijsdagen}
+        uitslag["prijzen"] = {**self.prijzen.samenvatting(), "ontbrekende_dagen": self.ontbrekende_prijsdagen,
+                              "bezig": bezig, "bronnen": self.bronnen()}
         if len(self._uitslagen) > 50:
             self._uitslagen.clear()
-        self._uitslagen[sleutel] = (self._versie, _time.monotonic(), uitslag)
+        self._uitslagen[sleutel] = (versie, _time.monotonic(), uitslag)
         return uitslag
 
 
