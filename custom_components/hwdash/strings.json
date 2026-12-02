@@ -53,7 +53,7 @@
         },
         "data_description": {
           "prijs_kwh": "Used with the price model Fixed price, and with Energy dashboard when it has no costs.",
-          "overrides": "E.g. {\"solar\": [...]}. Leave empty for automatic detection.",
+          "overrides": "Link sensors manually when detection misses something (example in the README). Leave empty for automatic detection.",
           "stroom_totaal": "Automatic: net metering until end of 2026, import and export separately from 1 Jan 2027.",
           "jaar_start_dag": "E.g. 1 and 4 for a contract year from 1 April; the year view then shows 2026/2027.",
           "thema": "Default for everyone. The sun/moon button in the panel overrides it per device.",

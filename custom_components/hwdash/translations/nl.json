@@ -53,7 +53,7 @@
         },
         "data_description": {
           "prijs_kwh": "Wordt gebruikt bij het prijsmodel Vaste prijs, en bij Energie-dashboard als daar geen kosten in staan.",
-          "overrides": "Bijv. {\"solar\": [{\"name\": \"Zon\", \"energy\": \"sensor.x\", \"power\": \"sensor.y\"}]}. Leeg laten voor automatische detectie.",
+          "overrides": "Sensoren handmatig koppelen als de detectie iets mist (voorbeeld in de README). Leeg laten voor automatische detectie.",
           "stroom_totaal": "Automatisch: netto (saldering) t/m 2026, afname en teruglevering apart vanaf 1 jan 2027.",
           "jaar_start_dag": "Bijv. 1 en 4 voor een contractjaar vanaf 1 april (jaarafrekening); het jaaroverzicht toont dan 2026/2027.",
           "thema": "Standaard voor iedereen. De zon/maan-knop in het panel overschrijft dit per apparaat.",
