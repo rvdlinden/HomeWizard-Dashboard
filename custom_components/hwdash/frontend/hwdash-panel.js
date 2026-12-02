@@ -3,7 +3,7 @@
  * Zelfde weergave als de HomeWizard Energy-app; alle data via de HA-sessie
  * (hass.states en hass.callWS), dus zonder tokens of losse servers.
  * ===================================================================== */
-const HWDASH_VERSION = "2.0.2";
+const HWDASH_VERSION = "2.0.3";
 const CHART_URL = new URL("./chart.umd.min.js", import.meta.url).href;
 
 function loadChart() {
@@ -225,7 +225,8 @@ class HwData {
 
     const now = Date.now(), complete = end.getTime() <= now;
     const key = view + start.getTime(), hit = this.cache.get(key);
-    if (hit && (complete || now - hit.t < 60000)) return hit.res;
+    // een afgelopen periode blijft bewaard, behalve als er nog uurprijzen ontbreken (die komen later binnen)
+    if (hit && ((complete && !hit.res.kosten?.kwaliteit?.uren_zonder_prijs) || now - hit.t < 60000)) return hit.res;
 
     const groups = {
       imp: m.grid.import, exp: m.grid.export,
@@ -887,8 +888,21 @@ function mountDashboard(host, root, data){
     if(!st.prevOn || !["week","month","year"].includes(st.period)) return null;
     try{ return await data.period(st.period, iso(prevAnchor())); }catch(e){ return null; }
   }
+  // ontbrekende uurprijzen worden op de achtergrond opgehaald: elke 20 s opnieuw rekenen tot het klaar is
+  function bijwerkenTotPrijzen(want, n){
+    st.timer=setTimeout(async()=>{
+      if(st.want!==want || n>30) return;
+      try{
+        data.cache.clear();
+        const d=await data.period(st.period, iso(st.anchor)); if(st.want!==want) return;
+        st.data=d; drawPeriod();
+        if(!$("#kosten").classList.contains("hidden")) $("#kbody").innerHTML=kostenHtml(kostenData());
+        if(d.kosten?.prijzen?.bezig) bijwerkenTotPrijzen(want, n+1);
+      }catch(e){}
+    }, 20000);
+  }
   async function loadPeriod(){
-    clearInterval(st.timer);
+    clearInterval(st.timer); clearTimeout(st.timer);
     $$(".tabs button").forEach(b=>b.classList.toggle("on", b.dataset.p===st.period));
     $$(".dn").forEach(e=>e.classList.toggle("hidden", st.period==="nu"));
     if(st.period==="nu"){ st.data=null; msg(""); drawLive(); return; }
@@ -901,6 +915,7 @@ function mountDashboard(host, root, data){
       const [d, prev] = await Promise.all([data.period(st.period, iso(st.anchor)), loadPrev()]);
       if(st.want!==want) return;
       st.data=d; st.prev=prev; msg(""); drawPeriod();
+      if(!isCurrent() && d.kosten?.prijzen?.bezig) bijwerkenTotPrijzen(want, 0);
     }catch(e){ msg(e.message); }
     if(isCurrent()) st.timer=setInterval(async()=>{
       try{ st.data = await data.period(st.period, iso(st.anchor)); drawPeriod(); }catch(e){}
@@ -1203,15 +1218,22 @@ function mountDashboard(host, root, data){
         [k.systeembeheerder || "Systeembeheerkosten", "naar rato per dag", P.systeembeheer],
         ["Vermindering energiebelasting", "naar rato per dag", P.vermindering],
       ].filter(x=>Math.abs(x[2])>=0.005);
-      h += `<div class="kt">${regels.map(x=>row(...x)).join("")}</div>`;
+      if(regels.length) h += `<div class="kt">${regels.map(x=>row(...x)).join("")}</div>`;
       h += `<div class="kt">${row("Totaal", "", k.totaal, "tot")}</div>`;
     }
     const verbruik = k.dagen.reduce((a,x)=>a+x.kosten_verbruik,0);
     h += `<p class="kn">Stroomverbruik (net + zelfvoorzienend) tegen de all-in uurprijs: ${eur(verbruik)}.</p>`;
     const q=k.kwaliteit||{};
-    if(q.uren_zonder_prijs) h += `<p class="kn w">${q.uren_zonder_prijs} uur zonder marktprijs: die uren tellen zonder variabele kosten mee. `
-      + `Prijzen worden op de achtergrond opgehaald; voor prijzen ouder dan twee maanden is de EnergyZero-koppeling nodig.</p>`;
-    if(q.ontbrekende_tarieven?.length) h += `<p class="kn w">Geen tarief voor: ${esc(q.ontbrekende_tarieven.join(", "))}. Vul dit aan met de optie Eigen tarieven.</p>`;
+    if(q.uren_zonder_prijs){
+      const pr=k.prijzen||{}, oud=(Date.now()-new Date(k.periode.tot))/864e5 > 60;
+      const hoe = pr.bezig ? "De prijzen voor deze periode worden nu opgehaald; dit scherm werkt zichzelf bij."
+        : oud && !pr.bronnen?.energyzero && !pr.bronnen?.sensor
+          ? "Nord Pool levert maximaal twee maanden terug. Voeg in Home Assistant de EnergyZero-integratie toe en kies die bij de optie EnergyZero-koppeling; dan worden oudere prijzen opgehaald zodra je de periode opent."
+          : "De prijsbron heeft voor deze uren (nog) geen prijs; het wordt later opnieuw geprobeerd.";
+      h += `<p class="kn w">${q.uren_zonder_prijs} uur zonder marktprijs: die uren tellen zonder variabele kosten mee. ${hoe}</p>`;
+    }
+    if(q.ontbrekende_tarieven?.length) h += `<p class="kn w">Geen tarief voor: ${esc(q.ontbrekende_tarieven.join("; "))}. `
+      + `Die posten tellen als € 0. Vul ze aan met de optie Eigen tarieven (zie de README).</p>`;
     h += `<p class="kn">Eigen rekenmodel · ${esc(k.leverancier||"")} · ${esc(k.systeembeheerder||"")} · ${k.prijzen?.uren_in_cache ?? 0} uurprijzen bewaard</p>`;
     return h;
   }

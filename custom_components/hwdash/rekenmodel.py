@@ -121,6 +121,27 @@ class Tarieven:
             self._sb = {int(j): float(v) for j, v in sb["per_jaar"].items()}
             self.systeembeheer_naam = sb.get("naam", systeembeheerder)
         self.ontbrekend: set[str] = set()
+        self._ontbrekend_op: dict[str, set[date]] = {}
+
+    def wis_ontbrekend(self) -> None:
+        self.ontbrekend = set()
+        self._ontbrekend_op = {}
+
+    def ontbrekend_lijst(self) -> list[str]:
+        """Ontbrekende tarieven, met aaneengesloten dagen samengevoegd tot één periode."""
+        uit = set(self.ontbrekend)
+        for naam, dagen in self._ontbrekend_op.items():
+            reeks = sorted(dagen)
+            begin = vorige = reeks[0]
+            for d in reeks[1:] + [None]:
+                if d is not None and d == vorige + timedelta(days=1):
+                    vorige = d
+                    continue
+                uit.add(f"{naam} {begin.isoformat()}" if begin == vorige
+                        else f"{naam} {begin.isoformat()} t/m {vorige.isoformat()}")
+                if d is not None:
+                    begin = vorige = d
+        return sorted(uit)
 
     @staticmethod
     def _reeks(regels: list[dict[str, Any]]) -> list[tuple[date, float]]:
@@ -134,7 +155,7 @@ class Tarieven:
             else:
                 break
         if waarde is None:
-            self.ontbrekend.add(f"{naam} op {dag.isoformat()}")
+            self._ontbrekend_op.setdefault(naam, set()).add(dag)
             return 0.0
         return waarde
 
@@ -335,7 +356,7 @@ def bereken(
 
     Met ``nota`` ook de opbouw als jaarnota, met ``per_uur`` ook het all-in tarief per uur.
     """
-    tarieven.ontbrekend = set()
+    tarieven.wis_ontbrekend()
     begin_dt = _middernacht(start, tz)
     eind_dt = min(_middernacht(eind, tz), max(nu, begin_dt))
     laatste_dag = (eind_dt - timedelta(microseconds=1)).date() if eind_dt > begin_dt else start - timedelta(days=1)
@@ -432,7 +453,7 @@ def bereken(
         uit["uren"] = uur_uit
     if nota and dagen:
         uit["nota"] = _nota(dagen, tarieven, start, laatste_dag, eind_dt, tz, dag_totaal)
-    uit["kwaliteit"]["ontbrekende_tarieven"] = sorted(tarieven.ontbrekend)
+    uit["kwaliteit"]["ontbrekende_tarieven"] = tarieven.ontbrekend_lijst()
     return uit
 
 
