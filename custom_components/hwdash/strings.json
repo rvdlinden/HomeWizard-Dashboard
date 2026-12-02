@@ -32,7 +32,7 @@
           "url_path": "URL path (e.g. homewizard)",
           "require_admin": "Visible to administrators only",
           "thema": "Theme",
-          "prijs_kwh": "Fixed price (only used without cost statistics in the Energy dashboard)",
+          "prijs_kwh": "Fixed electricity price (price model Fixed price, or fallback)",
           "saldering": "Net metering (feed-in at the same price)",
           "teruglever_prijs": "Feed-in price without net metering",
           "stroom_totaal": "Electricity total card",
@@ -40,20 +40,36 @@
           "jaar_start_maand": "Year overview start month",
           "solar_counter": "Solar kWh meter counter used for production",
           "battery_power_sign": "Battery power sign",
-          "overrides": "Manual mapping (overrides)"
+          "overrides": "Manual mapping (overrides)",
+          "prijsmodel": "Price model",
+          "nordpool_entry": "Nord Pool integration (hourly prices)",
+          "gebied": "Nord Pool area",
+          "energyzero_entry": "EnergyZero integration (older hourly prices, optional)",
+          "prijs_sensor": "Own price sensor (optional)",
+          "prijs_sensor_soort": "Kind of price of the price sensor",
+          "netbeheerder": "Grid operator (network costs)",
+          "eigen_systeembeheer": "Own network costs per year",
+          "eigen_tarieven": "Own tariffs (addition to tarieven.json)"
         },
         "data_description": {
-          "prijs_kwh": "Costs preferably come from the HA Energy dashboard. This price is the fallback.",
+          "prijs_kwh": "Used with the price model Fixed price, and with Energy dashboard when it has no costs.",
           "overrides": "E.g. {\"solar\": [...]}. Leave empty for automatic detection.",
           "stroom_totaal": "Automatic: net metering until end of 2026, import and export separately from 1 Jan 2027.",
           "jaar_start_dag": "E.g. 1 and 4 for a contract year from 1 April; the year view then shows 2026/2027.",
-          "thema": "Default for everyone. The sun/moon button in the panel overrides it per device."
+          "thema": "Default for everyone. The sun/moon button in the panel overrides it per device.",
+          "prijsmodel": "Own cost model: hourly costs with market price, purchase and sales fees, energy tax, net metering, fixed supply costs, network costs and energy tax reduction. Automatic picks the own cost model when a price source is available (e.g. Nord Pool), otherwise the Energy dashboard.",
+          "nordpool_entry": "Leave empty to use the first Nord Pool integration in Home Assistant. Nord Pool provides prices up to two months back.",
+          "energyzero_entry": "Needed for prices older than two months, e.g. to compare with last year.",
+          "prijs_sensor": "A sensor with recorder statistics of the hourly price; used when Nord Pool and EnergyZero have no price.",
+          "eigen_systeembeheer": "Only with grid operator Own: one line per year, e.g. 2026: 476.76",
+          "eigen_tarieven": "Same structure as tarieven.json, e.g. {\"leverancier\": {\"inkoopvergoeding\": [{\"vanaf\": \"2027-04-01\", \"tarief\": 0.01}]}}. Lines with the same start date replace the default line."
         }
       }
     },
     "error": {
       "invalid_url_path": "Only lowercase letters, digits, - and _",
-      "invalid_overrides": "Must be an object (mapping)"
+      "invalid_overrides": "Must be an object (mapping)",
+      "geen_jaarbedragen": "Enter an amount per year, e.g. 2026: 476.76"
     }
   },
   "selector": {
@@ -82,6 +98,27 @@
         "light": "Light",
         "dark": "Dark",
         "auto": "Follow Home Assistant"
+      }
+    },
+    "prijsmodel": {
+      "options": {
+        "auto": "Automatic",
+        "eigen": "Own cost model",
+        "ha": "Home Assistant Energy dashboard",
+        "vast": "Fixed price"
+      }
+    },
+    "prijs_sensor_soort": {
+      "options": {
+        "markt_excl_btw": "Market price excl. VAT",
+        "markt_incl_btw": "Market price incl. VAT",
+        "all_in": "All-in (market incl. VAT + purchase fee + energy tax)"
+      }
+    },
+    "netbeheerder": {
+      "options": {
+        "stedin_3x25": "Stedin up to 3x25 A",
+        "eigen": "Own amounts per year"
       }
     }
   }
