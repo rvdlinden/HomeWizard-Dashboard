@@ -3,7 +3,7 @@
  * Zelfde weergave als de HomeWizard Energy-app; alle data via de HA-sessie
  * (hass.states en hass.callWS), dus zonder tokens of losse servers.
  * ===================================================================== */
-const HWDASH_VERSION = "1.3.0";
+const HWDASH_VERSION = "2.0.0";
 const CHART_URL = new URL("./chart.umd.min.js", import.meta.url).href;
 
 function loadChart() {
@@ -78,7 +78,8 @@ class HwData {
   constructor(panel) { this.panel = panel; this.mapping = null; this.error = null; this.cache = new Map(); }
   get hass() { return this.panel._hass; }
   get cfg() { return Object.assign({ prijs_kwh: 0.40, teruglever_prijs: null, solar_counter: "auto",
-                                     battery_power_sign: 1, stroom_totaal: "auto", jaar_start: [1, 1], thema: "light", overrides: {} }, this.panel._panel?.config || {}); }
+                                     battery_power_sign: 1, stroom_totaal: "auto", jaar_start: [1, 1], thema: "light", overrides: {},
+                                     prijsmodel: "ha", saldering_tot: "2027-01-01" }, this.panel._panel?.config || {}); }
 
   async init() {
     try { this.mapping = await this.discover(); this.error = null; this.cache.clear(); }
@@ -232,6 +233,10 @@ class HwData {
       chg: m.battery.map(b => b.charge).filter(Boolean), dis: m.battery.map(b => b.discharge).filter(Boolean),
       water: m.water?.total ? [m.water.total] : [], cost: m.cost.cost, comp: m.cost.compensation,
     };
+    // eigen rekenmodel of vaste prijs: de kostenstatistieken van het Energie-dashboard worden niet gebruikt
+    const model = this.cfg.prijsmodel;
+    if (model !== "ha") { groups.cost = []; groups.comp = []; }
+    const kostenP = model === "eigen" && groups.imp.length ? this.kosten(start, end, groups, view === "year") : null;
     const wpIds = m.wp.map(w => w.energy).filter(Boolean), socIds = m.battery.map(b => b.soc).filter(Boolean);
     const voltIds = m.grid.voltage || [];
     const ids = [...new Set([...Object.values(groups).flat(), ...wpIds, ...socIds, ...voltIds])];
@@ -285,7 +290,15 @@ class HwData {
     }
     // kosten van de afname en vergoeding voor de teruglevering apart; cost = wat je netto betaalt
     let costImp, comp, costSrc;
-    if (groups.cost.length) { costImp = S.cost; comp = S.comp; costSrc = "ha"; }
+    const kosten = kostenP ? await kostenP : null;
+    if (kosten) {                  // eigen rekenmodel: per dag alle posten, incl. vaste kosten; Dag heeft geen kosten per staaf
+      const perDag = new Map(kosten.dagen.map(x => [x.datum, x]));
+      const dag = b => step ? null : perDag.get(iso(new Date(b)));
+      costImp = bstart.map(b => { const x = dag(b); return x ? x.kosten_afname + x.vast : null; });
+      comp = bstart.map(b => { const x = dag(b); return x ? x.vergoeding_terug : null; });
+      costSrc = "eigen";
+    }
+    else if (groups.cost.length) { costImp = S.cost; comp = S.comp; costSrc = "ha"; }
     else {
       const p = this.cfg.prijs_kwh, fp = this.cfg.teruglever_prijs == null ? p : this.cfg.teruglever_prijs;
       costImp = S.imp.map(a => a == null ? null : a * p); comp = S.exp.map(e => e == null ? null : e * fp); costSrc = "vast";
@@ -309,17 +322,35 @@ class HwData {
     Object.assign(T, { verbruik: tot(verbruik), zelf: tot(zelf), cost: tot(cost), cost_imp: tot(costImp), comp: tot(comp),
       soc: [...S.soc].reverse().find(x => x != null) ?? null, wp: wps.map(w => tot(w.data)),
       volt: volt.map(v => { const a = v.max.filter(x => x != null); return a.length ? Math.max(...a) : null; }) });
-    try { T.verbruik_cost = await this.verbruikCost(start, end, groups, T.verbruik, costSrc); }
-    catch (e) { T.verbruik_cost = null; console.warn("hwdash: kosten stroomverbruik", e); }
+    if (kosten) {
+      const som = k => kosten.dagen.reduce((a, x) => a + x[k], 0), nota = kosten.nota;
+      // jaar: het bedrag van de jaarnota (saldering over het hele jaar en afronding); anders de som van de dagen
+      T.cost = nota ? nota.totaal : kosten.totaal;
+      T.cost_imp = som("kosten_afname") + som("vast") + (nota ? nota.correctie : 0);
+      T.comp = som("vergoeding_terug");
+      T.verbruik_cost = som("kosten_verbruik");
+    } else {
+      try { T.verbruik_cost = await this.verbruikCost(start, end, groups, T.verbruik, costSrc); }
+      catch (e) { T.verbruik_cost = null; console.warn("hwdash: kosten stroomverbruik", e); }
+    }
     let res = { view, period: per, step, start: start.toISOString(), end: end.toISOString(), labels, ts: bstart,
       series: { imp: S.imp, exp: S.exp, solar: S.solar, chg: S.chg, dis: S.dis, water: S.water, soc: S.soc,
                 cost, verbruik, zelf, wp: wps,
-                volt: volt.map(v => ({ name: v.name, data: v.data })) }, totals: T, cost_source: costSrc };
+                volt: volt.map(v => ({ name: v.name, data: v.data })) }, totals: T, cost_source: costSrc, kosten };
     if (view === "month") res = perWeek(res);          // maand: staven per weeknummer, zoals de app
     if (view === "year") res = perContractMonth(res, start, end);
     this.cache.set(key, { t: now, res });
     if (this.cache.size > 200) this.cache.clear();
     return res;
+  }
+
+  // Eigen rekenmodel: de integratie rekent per uur met marktprijs en tarieven (posten per dag, en bij Jaar de nota).
+  // Lukt dat niet, dan vallen de kosten terug op de vaste prijs.
+  async kosten(start, end, groups, nota) {
+    try {
+      return await this.hass.callWS({ type: "hwdash/kosten", start: iso(start), eind: iso(end),
+        afname: groups.imp, terug: groups.exp, opwek: groups.solar, nota });
+    } catch (e) { console.warn("hwdash: eigen rekenmodel", e); return null; }
   }
 
   // Kosten van het totale stroomverbruik (net + zelfvoorzienend) met uurprijzen: per uur verbruik × prijs van dat uur.
@@ -523,6 +554,24 @@ ha-menu-button{--mdc-icon-button-size:40px;color:var(--txt)}
 #settings pre{background:var(--card);padding:12px;border-radius:12px;font-size:12px;
   white-space:pre-wrap;word-break:break-all;color:#cfcfd4}
 .btn{background:var(--card2);padding:8px 12px;border-radius:12px;font-size:14px}
+
+/* kostenopbouw (eigen rekenmodel) */
+#kosten{position:absolute;inset:0;background:var(--bg);overflow:auto;padding:12px 16px 24px;z-index:25}
+#kosten .top{padding:0 0 4px}
+#kosten .sub{font-size:13px;color:var(--mut);margin:0 0 12px}
+.kt{background:var(--card);border-radius:14px;padding:6px 14px;margin:0 0 12px}
+.kt h3{font-size:14px;font-weight:650;margin:8px 0 4px;display:flex;justify-content:space-between}
+.kr{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #8080801f;font-size:14px}
+.kr:first-of-type{border-top:0}
+.kr .o{min-width:0}
+.kr .o small{display:block;color:var(--mut);font-size:12px;margin-top:1px}
+.kr .b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.kr.tot{font-weight:650;font-size:15px}
+.kn{font-size:12px;color:var(--mut);margin:0 2px 8px}
+.kn.w{color:#e8a33d}
+#hs-kosten.klik{cursor:pointer}
+#hs-kosten.klik .k::after{content:" ›";opacity:.8}
+.dt .cv .klik{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 `;
 
 const NAV = `<div class="dn">
@@ -593,7 +642,7 @@ const TEMPLATE = `
     </svg>
     <div class="ground"><div class="hrow down">
       <div class="hs"><div class="k">Net</div><div class="v" id="h-net"></div></div>
-      <div class="hs"><div class="k">Kosten</div><div class="v" id="h-kosten"></div></div>
+      <div class="hs" id="hs-kosten"><div class="k">Kosten</div><div class="v" id="h-kosten"></div></div>
       <div class="hs"><div class="k">Teruglevering</div><div class="v" id="h-terug"></div></div>
     </div></div>
   </header>
@@ -618,6 +667,12 @@ const TEMPLATE = `
   <div id="dro"></div>
   <div class="dcc"><canvas id="dchart"></canvas></div>
   ${NAV}
+</section>
+
+<section id="kosten" class="hidden">
+  <div class="top"><h1 id="ktitle">Kosten</h1>
+    <button class="iconbtn" id="kclose" aria-label="Sluiten">✕</button></div>
+  <div id="kbody"></div>
 </section>
 
 <section id="settings" class="hidden">
@@ -741,6 +796,7 @@ function mountDashboard(host, root, data){
     for(const k of ["opwek","zelf","net","terug"])
       $("#h-"+k).innerHTML=`${H[k][0]}<small>${H[k][1]}</small>${H[k][2]!=null?`<span class="p">${H[k][2]}%</span>`:""}`;
     $("#h-kosten").textContent=H.kosten;
+    $("#hs-kosten").classList.toggle("klik", !!kostenData());
     $(".hrow.up").classList.toggle("hidden", !!data.mapping && !has("zon"));
   }
   /* huis: dag/nacht, batterijstapel en live stroomlijnen */
@@ -866,7 +922,7 @@ function mountDashboard(host, root, data){
       head:one(f1(T.verbruik),"kWh",COL.net), datasets:[ ds("Verbruik",cv(s.verbruik),COL.net,o()) ]});
     // saldering: netto afname en netto kosten (zoals de app); zonder saldering afname en teruglevering apart.
     // "auto" splitst vanaf 2027, als de salderingsregeling stopt.
-    const gv = data.cfg.stroom_totaal, apart = gv==="apart" || (gv==="auto" && new Date(d.start) >= new Date(2027,0,1));
+    const gv = data.cfg.stroom_totaal, apart = gv==="apart" || (gv==="auto" && iso(new Date(d.start)) >= data.cfg.saldering_tot);
     if(has("stroom")) C.push({id:"stroom", name:"Stroom totaal", icon:IC.stroom,
       right: apart ? `<span style="color:${COL.net}">${eur(T.cost_imp)}</span> · <span style="color:${COL.terug}">${eur(-T.comp)}</span>` : eur(T.cost),
       head: apart ? many([[f1(T.imp),COL.net],[f1(T.exp),COL.terug]],"kWh")
@@ -1011,7 +1067,9 @@ function mountDashboard(host, root, data){
     if(!st.detail) return;
     const c = cards.find(x=>x.id===st.detail); if(!c){ closeDetail(); return; }
     $("#dicon").innerHTML=c.icon; $("#dname").textContent=c.name;
-    $("#dhead").innerHTML=c.head+(c.right?`<span class="u" style="margin-left:10px">${c.right}</span>`:"");
+    const kl = c.id==="stroom" && !live && kostenData() ? ` klik" id="dkosten" title="Kostenopbouw` : "";
+    $("#dhead").innerHTML=c.head+(c.right?`<span class="u${kl}" style="margin-left:10px">${c.right}</span>`:"");
+    if(kl) $("#dkosten").onclick = openKosten;
     $("#dleg").innerHTML=detailLegend(c);
     const ch=st.dchart, sig=`${c.id}|${live}|${c.datasets.length}`;
     if(live && ch && st.dsig===sig){
@@ -1110,6 +1168,64 @@ function mountDashboard(host, root, data){
   }
 
   /* instellingen; de terugknop van Android/browser sluit ze weer */
+  /* kostenopbouw van de getoonde periode (eigen rekenmodel), zoals op een nota */
+  function kostenData(){
+    if(data.cfg.prijsmodel!=="eigen") return null;
+    return st.period==="nu" ? st.day?.kosten : st.data?.kosten;
+  }
+  function kostenHtml(k){
+    const d2 = s => { const [y,m,dd]=s.split("-").map(Number); return `${dd} ${MAANDEN[m-1]} ${y}`; };
+    const tot = s => { const d=new Date(s); d.setDate(d.getDate()-1); return d2(iso(d)); };
+    const num = (v,n=2) => Number(v).toLocaleString("nl-NL",{minimumFractionDigits:0, maximumFractionDigits:n});
+    const tf = r => (r.tarief<0?"-€":"€") + num(Math.abs(r.tarief), r.eenheid==="kWh"||r.eenheid==="dagen"?5:2);
+    const row = (o, sub, b, cls="") => `<div class="kr ${cls}"><div class="o">${esc(o)}${sub?`<small>${esc(sub)}</small>`:""}</div><div class="b">${eur(b)}</div></div>`;
+    let h="";
+    if(k.nota){
+      for(const sec of k.nota.secties){
+        const regels = sec.regels.filter(r=>r.bedrag!==0 || r.aantal!==0);
+        if(!regels.length) continue;
+        h += `<div class="kt"><h3><span>${esc(sec.naam)}</span><span>${eur(sec.totaal)}</span></h3>`
+          + regels.map(r=>row(r.omschrijving, `${d2(r.van)} – ${tot(r.tot)} · ${num(r.aantal,3)} ${r.eenheid} × ${tf(r)}`, r.bedrag)).join("")
+          + `</div>`;
+      }
+      h += `<div class="kt">${row("Totaal jaarnota", "", k.nota.totaal, "tot")}</div>`;
+      if(Math.abs(k.nota.correctie)>=0.01) h += `<p class="kn">Som van de dagen ${eur(k.nota.som_dagen)}; het verschil van ${eur(k.nota.correctie)} komt door saldering over het hele jaar en afronding op hele kWh, zoals op de jaarnota.</p>`;
+    } else {
+      const P=k.posten, V=k.verbruik;
+      const sal = k.periode.begin < k.saldering_tot;
+      const regels = [
+        ["Verbruik stroom (marktprijs incl. btw)", `${num(V.afname_kwh,1)} kWh`, P.levering],
+        ["Teruglevering (marktprijs incl. btw)", `${num(V.terug_kwh,1)} kWh`, P.teruglevering],
+        ["Inkoopvergoeding", sal?"over afname min teruglevering (saldering)":"", P.inkoopvergoeding],
+        ["Verkoopvergoeding", "", P.verkoopvergoeding],
+        ["Energiebelasting", sal?"over afname min teruglevering (saldering)":"", P.energiebelasting],
+        ["Vaste leveringskosten", "naar rato per dag", P.vaste_levering],
+        [k.systeembeheerder || "Systeembeheerkosten", "naar rato per dag", P.systeembeheer],
+        ["Vermindering energiebelasting", "naar rato per dag", P.vermindering],
+      ].filter(x=>Math.abs(x[2])>=0.005);
+      h += `<div class="kt">${regels.map(x=>row(...x)).join("")}</div>`;
+      h += `<div class="kt">${row("Totaal", "", k.totaal, "tot")}</div>`;
+    }
+    const verbruik = k.dagen.reduce((a,x)=>a+x.kosten_verbruik,0);
+    h += `<p class="kn">Stroomverbruik (net + zelfvoorzienend) tegen de all-in uurprijs: ${eur(verbruik)}.</p>`;
+    const q=k.kwaliteit||{};
+    if(q.uren_zonder_prijs) h += `<p class="kn w">${q.uren_zonder_prijs} uur zonder marktprijs: die uren tellen zonder variabele kosten mee. `
+      + `Prijzen worden op de achtergrond opgehaald; voor prijzen ouder dan twee maanden is de EnergyZero-koppeling nodig.</p>`;
+    if(q.ontbrekende_tarieven?.length) h += `<p class="kn w">Geen tarief voor: ${esc(q.ontbrekende_tarieven.join(", "))}. Vul dit aan met de optie Eigen tarieven.</p>`;
+    h += `<p class="kn">Eigen rekenmodel · ${esc(k.leverancier||"")} · ${esc(k.systeembeheerder||"")} · ${k.prijzen?.uren_in_cache ?? 0} uurprijzen bewaard</p>`;
+    return h;
+  }
+  function openKosten(){
+    const k=kostenData(); if(!k) return;
+    $("#ktitle").textContent = "Kosten " + (st.period==="nu" ? "vandaag" : dateLabel());
+    $("#kbody").innerHTML = kostenHtml(k);
+    $("#kosten").classList.remove("hidden");
+    history.pushState({...(history.state||{}), hwdash:"kosten"}, "");
+  }
+  function closeKosten(){ $("#kosten").classList.add("hidden"); }
+  $("#hs-kosten").onclick = openKosten;
+  $("#kclose").onclick = () => { if(history.state?.hwdash) history.back(); else closeKosten(); };
+
   function showMapping(){
     $("#sinfo").textContent = data.error ||
       "Instellen via Instellingen → Apparaten & diensten → HomeWizard Dashboard → Configureren.";
@@ -1125,7 +1241,8 @@ function mountDashboard(host, root, data){
   $("#redisc").onclick = async () => {
     $("#smap").textContent = "Zoeken…"; await data.init(); st.sig = ""; showMapping(); loadPeriod();
   };
-  const onPop = () => { if(!$("#settings").classList.contains("hidden")) closeSettings(); else if(st.detail) closeDetail(); };
+  const onPop = () => { if(!$("#kosten").classList.contains("hidden")) closeKosten();
+    else if(!$("#settings").classList.contains("hidden")) closeSettings(); else if(st.detail) closeDetail(); };
   $("#dback").onclick = () => { if(history.state?.hwdash) history.back(); else closeDetail(); };
   const onResize = () => st.dchart?.resize();          // telefoon gekanteld: grafiek past zich aan
   window.addEventListener("resize", onResize); cleanups.push(() => window.removeEventListener("resize", onResize));

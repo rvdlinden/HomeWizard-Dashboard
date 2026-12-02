@@ -30,11 +30,20 @@ De data komt uit de HomeWizard-integratie die je al in HA hebt draaien.
 - **Stroom totaal** toont bij saldering de netto afname (afname min teruglevering) met de netto
   kosten, net als de app. Zonder saldering (standaard vanaf 2027) staan afname met kosten en
   teruglevering met vergoeding apart.
-- **Kosten van het stroomverbruik** worden per uur berekend: verbruik (net + zelfvoorzienend)
-  × de uurprijs. De uurprijs komt uit de prijs-entiteit van het Energie-dashboard (bijv. een dynamisch uurtarief),
-  of anders uit kosten ÷ afname van dat uur.
-- **Kosten** komen uit de kostenstatistieken van het HA Energie-dashboard (bijvoorbeeld
-  een dynamisch contract). Zonder die statistieken wordt een vaste prijs gebruikt.
+- **Eigen rekenmodel voor de kosten (vanaf 2.0.0):** het dashboard rekent zelf per uur met de
+  marktprijs van Nord Pool en een tarieventabel, los van de prijzen in het Energie-dashboard. Alle
+  posten van een dynamisch contract tellen mee: marktprijs incl. btw, inkoopvergoeding,
+  verkoopvergoeding (vanaf 2027), energiebelasting, vaste leveringskosten, systeembeheerkosten en de
+  vermindering energiebelasting. Tot 1 januari 2027 gelden de salderingsregels: inkoopvergoeding en
+  energiebelasting alleen over gesaldeerde kWh. Zie *Eigen rekenmodel* hieronder.
+- **Kosten** in de kop en bij Stroom totaal zijn alle kosten van de periode, inclusief de vaste
+  kosten naar rato. Bij Jaar is het het bedrag van de jaarnota (saldering over het hele jaar).
+  Tik op **Kosten ›** in de kop, of op het bedrag in het detailscherm van Stroom totaal, voor de
+  opbouw zoals op een nota.
+- **Kosten van het stroomverbruik** (net + zelfvoorzienend) worden per uur berekend met de all-in
+  uurprijs (marktprijs incl. btw + inkoopvergoeding + energiebelasting).
+- Zonder eigen rekenmodel komen de kosten, net als vóór 2.0.0, uit de kostenstatistieken van het
+  Energie-dashboard, of uit een vaste prijs.
 - **Automatische detectie** van de P1-meter, watermeter, plug-in batterijen en kWh-meters.
   Zon en warmtepomp worden herkend aan de apparaatnaam. Van de P1-meter worden ook de
   spanning per fase en het batterijgroep-vermogen (`battery_group_power`) gebruikt, als die
@@ -50,8 +59,10 @@ De data komt uit de HomeWizard-integratie die je al in HA hebt draaien.
 - De officiële **HomeWizard**-integratie is in Home Assistant ingesteld, met je HomeWizard-apparaten
   (P1-meter, kWh-meters, watermeter, plug-in batterijen). Het dashboard gebruikt de gegevens van
   die integratie en heeft zelf geen verbinding met de apparaten.
-- Optioneel: het **Energie-dashboard** van Home Assistant met prijzen of kosten. Dan toont het
-  dashboard je echte kosten; zonder Energie-dashboard wordt een vaste prijs gebruikt.
+- Voor het eigen rekenmodel: de **Nord Pool**-integratie van Home Assistant (uurprijzen). Optioneel
+  **EnergyZero** voor prijzen ouder dan twee maanden, bijvoorbeeld voor *Vorig jaar vergelijken*.
+- Zonder Nord Pool: optioneel het **Energie-dashboard** van Home Assistant met prijzen of kosten;
+  anders wordt een vaste prijs gebruikt.
 
 ## Installatie via HACS (aanbevolen)
 
@@ -114,7 +125,13 @@ Via **HomeWizard Dashboard → Configureren** stel je het volgende in:
 | Naam, icoon, URL-pad | Hoe en waar het panel in de zijbalk staat (standaard `/homewizard`) |
 | Alleen beheerders | Verbergt het panel voor gewone gebruikers |
 | Thema | `Licht`, `Donker` of `Volg Home Assistant`. De zon/maan-knop rechtsboven in het panel overschrijft dit per apparaat |
-| Vaste stroomprijs | Wordt alleen gebruikt als het Energie-dashboard geen kostenstatistiek heeft |
+| Prijsmodel | `Automatisch` (eigen rekenmodel zodra er een prijsbron is, anders het Energie-dashboard), `Eigen rekenmodel`, `Energie-dashboard van Home Assistant` of `Vaste prijs` |
+| Nord Pool-koppeling, gebied | Bron van de uurprijzen. Leeg laten: de eerste Nord Pool-koppeling wordt gebruikt. Gebied standaard `NL` |
+| EnergyZero-koppeling | Optioneel: prijzen ouder dan twee maanden (Nord Pool levert maximaal twee maanden terug) |
+| Eigen prijs-sensor, soort | Optioneel: een sensor met statistieken van de uurprijs (markt excl. btw, markt incl. btw of all-in) als laatste bron |
+| Netbeheerder | Systeembeheerkosten: `Stedin t/m 3x25 A` of `Eigen bedragen per jaar` (bijv. `2026: 476,76`, één regel per jaar) |
+| Eigen tarieven | Aanvulling op `tarieven.json`, in dezelfde opbouw (zie hieronder) |
+| Vaste stroomprijs | Bij het prijsmodel `Vaste prijs`, en als het Energie-dashboard geen kostenstatistiek heeft |
 | Saldering / terugleverprijs | Hoe teruglevering verrekend wordt bij een vaste prijs |
 | Weergave Stroom totaal | `Automatisch` (netto t/m 2026, afname en teruglevering apart vanaf 1 jan 2027), `Altijd netto` of `Apart` |
 | Startdag en -maand jaaroverzicht | Laat het jaar beginnen op je afrekendatum (titel 2026/2027). Het jaaroverzicht toont gewone kalendermaanden; alleen de afrekenmaand is gedeeld. Bijv. start 15 april: 15–30 april, mei t/m maart, 1–14 april |
@@ -139,9 +156,49 @@ wp:
 
 Onder het tandwiel in het panel zie je welke sensoren er gedetecteerd zijn.
 
+## Eigen rekenmodel
+
+Het rekenmodel staat in de integratie zelf en heeft geen andere dashboards of de prijzen in het
+Energie-dashboard nodig. Per uur wordt afname en teruglevering van de P1-meter (uit de
+recorder-statistieken) vermenigvuldigd met de marktprijs van dat uur en de tarieven die op die dag
+gelden:
+
+| Post | Berekening |
+|---|---|
+| Verbruik en teruglevering | kWh × marktprijs incl. btw, per uur |
+| Inkoopvergoeding, energiebelasting | t/m 2026 over afname min teruglevering (saldering), vanaf 2027 over alle afname |
+| Verkoopvergoeding | vanaf 2027 over alle teruglevering; t/m 2026 alleen over netto teruglevering op jaarbasis |
+| Vaste leveringskosten | per maand, naar rato per dag |
+| Systeembeheerkosten | per jaar, naar rato per dag (per kalenderjaar) |
+| Vermindering energiebelasting | per jaar, naar rato per dag (per kalenderjaar) |
+
+Dag, Week en Maand tellen de dagen op. Jaar loopt van je afrekendatum (*Startdag en -maand
+jaaroverzicht*) en wordt opgebouwd als de jaarnota: per maand afname min teruglevering op hele kWh,
+een overschot gaat naar de oudste maanden, en wat overblijft krijgt verkoopvergoeding. Het verschil met
+de som van de dagen staat in de kostenopbouw. Vorig jaar vergelijken rekent met dezelfde regels.
+
+Uurprijzen worden bewaard in `.storage/hwdash.prijzen`. Op de achtergrond vult de cache zich elk
+kwartier met het huidige en het vorige (afreken)jaar, maximaal 31 dagen per ronde. Uren zonder prijs
+tellen zonder variabele kosten mee; de kostenopbouw meldt hoeveel dat er zijn.
+
+De tarieven staan in `custom_components/hwdash/tarieven.json` (die van een dynamisch contract van
+Eneco, de energiebelasting en de systeembeheerkosten van Stedin). Wijken jouw tarieven af, of is
+er een nieuw tarief, vul dan de optie *Eigen tarieven* in. Regels met dezelfde ingangsdatum vervangen
+de standaardregel, bijvoorbeeld:
+
+```json
+{"leverancier": {"inkoopvergoeding": [{"vanaf": "2027-04-01", "tarief": 0.01}],
+                 "vaste_leveringskosten_per_maand": [{"vanaf": "2027-01-01", "tarief": 6.5}]}}
+```
+
+> Zet de prijzen in het Energie-dashboard pas uit nadat versie 2.0.0 is geïnstalleerd en het
+> eigen rekenmodel actief is (de kostenopbouw opent als je op *Kosten ›* tikt).
+
 ## Hoe het werkt
 
 De integratie serveert de frontend vanaf `/hwdash_static/` en registreert een custom panel.
+Met het eigen rekenmodel rekent de integratie de kosten uit; het panel haalt ze op met het
+websocket-commando `hwdash/kosten`.
 De URL van het panel bevat een hash van het JS-bestand, zodat browsers na een update vanzelf
 de nieuwe versie laden. Het panel haalt zijn data via de websocket-API op uit de entity- en
 device-registry, `recorder/statistics_during_period` en `energy/get_prefs`. De
@@ -153,9 +210,13 @@ dan valt de weergave terug op uurwaarden.
 ```
 custom_components/hwdash/
   __init__.py, config_flow.py, const.py   registratie van het panel en de opties
+  rekenmodel.py, tarieven.json            het eigen rekenmodel (puur Python) en de tarieven
+  kosten.py, prijzen.py                   meterdata, prijscache en het websocket-commando
   frontend/hwdash-panel.js                het panel: datalaag (HwData) en weergave
   frontend/chart.umd.min.js               Chart.js
 ```
+
+Tests: `pip install -r requirements_test.txt` en daarna `pytest`.
 
 Het panel is één JavaScript-module zonder build-stap: pas `hwdash-panel.js` aan en herlaad
 de integratie. Verhoog bij een release `version` in `manifest.json` en `HWDASH_VERSION` in

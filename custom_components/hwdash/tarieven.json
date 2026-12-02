@@ -1,0 +1,96 @@
+{
+  "_toelichting": "Openbare tarieven, inclusief btw. Elke lijst is een reeks met ingangsdatum ('vanaf'); een tarief geldt tot de volgende regel. Bedragen per jaar (energiebelasting, vermindering, systeembeheer) gelden per kalenderjaar. De leverancierstarieven zijn die van een dynamisch contract van Eneco; met de optie 'Eigen tarieven' vul je ze aan of vervang je ze zonder dit bestand aan te passen.",
+  "versie": "2026-12-01",
+  "btw": [
+    {
+      "vanaf": "2012-10-01",
+      "procent": 21
+    }
+  ],
+  "saldering_tot": "2027-01-01",
+  "leverancier": {
+    "naam": "Eneco dynamisch",
+    "inkoopvergoeding": [
+      {
+        "vanaf": "2025-11-01",
+        "tarief": 0.02258
+      },
+      {
+        "vanaf": "2026-02-01",
+        "tarief": 0.01849
+      },
+      {
+        "vanaf": "2026-05-01",
+        "tarief": 0.02412
+      },
+      {
+        "vanaf": "2026-08-01",
+        "tarief": 0.02297
+      },
+      {
+        "vanaf": "2026-11-01",
+        "tarief": 0.0189
+      },
+      {
+        "vanaf": "2027-01-01",
+        "tarief": 0.00611
+      }
+    ],
+    "verkoopvergoeding": [
+      {
+        "vanaf": "2025-11-01",
+        "tarief": 0.02258
+      },
+      {
+        "vanaf": "2026-02-01",
+        "tarief": 0.01849
+      },
+      {
+        "vanaf": "2026-05-01",
+        "tarief": 0.02412
+      },
+      {
+        "vanaf": "2026-08-01",
+        "tarief": 0.02297
+      },
+      {
+        "vanaf": "2026-11-01",
+        "tarief": 0.0189
+      },
+      {
+        "vanaf": "2027-01-01",
+        "tarief": 0.02159
+      }
+    ],
+    "vaste_leveringskosten_per_maand": [
+      {
+        "vanaf": "2025-12-01",
+        "tarief": 7.0
+      }
+    ]
+  },
+  "energiebelasting": {
+    "2025": {
+      "tarief": 0.12286,
+      "vermindering": 635.1895
+    },
+    "2026": {
+      "tarief": 0.11085,
+      "vermindering": 628.958
+    },
+    "2027": {
+      "tarief": 0.1065,
+      "vermindering": 628.69
+    }
+  },
+  "systeembeheer": {
+    "stedin_3x25": {
+      "naam": "Stedin t/m 3x25 A",
+      "per_jaar": {
+        "2025": 473.76,
+        "2026": 476.76,
+        "2027": 556.86
+      }
+    }
+  }
+}

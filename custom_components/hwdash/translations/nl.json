@@ -32,7 +32,7 @@
           "url_path": "URL-pad (bijv. homewizard)",
           "require_admin": "Alleen zichtbaar voor beheerders",
           "thema": "Thema",
-          "prijs_kwh": "Vaste stroomprijs (alleen zonder kostenstatistiek in het Energie-dashboard)",
+          "prijs_kwh": "Vaste stroomprijs (prijsmodel Vaste prijs, of als terugval)",
           "saldering": "Saldering (teruglevering tegen dezelfde prijs)",
           "teruglever_prijs": "Terugleverprijs zonder saldering",
           "stroom_totaal": "Weergave Stroom totaal",
@@ -40,20 +40,36 @@
           "jaar_start_maand": "Startmaand jaaroverzicht",
           "solar_counter": "Teller voor opwek van de zon-kWh-meter",
           "battery_power_sign": "Teken van het batterijvermogen",
-          "overrides": "Handmatige mapping (overrides)"
+          "overrides": "Handmatige mapping (overrides)",
+          "prijsmodel": "Prijsmodel",
+          "nordpool_entry": "Nord Pool-koppeling (uurprijzen)",
+          "gebied": "Nord Pool-gebied",
+          "energyzero_entry": "EnergyZero-koppeling (oudere uurprijzen, optioneel)",
+          "prijs_sensor": "Eigen prijs-sensor (optioneel)",
+          "prijs_sensor_soort": "Soort prijs van de prijs-sensor",
+          "netbeheerder": "Netbeheerder (systeembeheerkosten)",
+          "eigen_systeembeheer": "Eigen systeembeheerkosten per jaar",
+          "eigen_tarieven": "Eigen tarieven (aanvulling op tarieven.json)"
         },
         "data_description": {
-          "prijs_kwh": "Kosten komen bij voorkeur uit het HA Energie-dashboard (bijv. een dynamisch contract). Deze prijs is de terugval.",
-          "overrides": "Bijv. {\"solar\": [{\"name\": \"Zon\", \"energy\": \"sensor.x\", \"power\": \"sensor.y\"}]}. Leeg laten voor automatische detectie.",
+          "prijs_kwh": "Wordt gebruikt bij het prijsmodel Vaste prijs, en bij Energie-dashboard als daar geen kosten in staan.",
+          "overrides": "Sensoren handmatig koppelen als de detectie iets mist (voorbeeld in de README). Leeg laten voor automatische detectie.",
           "stroom_totaal": "Automatisch: netto (saldering) t/m 2026, afname en teruglevering apart vanaf 1 jan 2027.",
           "jaar_start_dag": "Bijv. 1 en 4 voor een contractjaar vanaf 1 april (jaarafrekening); het jaaroverzicht toont dan 2026/2027.",
-          "thema": "Standaard voor iedereen. De zon/maan-knop in het panel overschrijft dit per apparaat."
+          "thema": "Standaard voor iedereen. De zon/maan-knop in het panel overschrijft dit per apparaat.",
+          "prijsmodel": "Eigen rekenmodel: kosten per uur met marktprijs, inkoop- en verkoopvergoeding, energiebelasting, saldering, vaste leveringskosten, systeembeheerkosten en vermindering energiebelasting. Automatisch kiest het eigen rekenmodel zodra er een prijsbron is (bijv. Nord Pool), anders het Energie-dashboard.",
+          "nordpool_entry": "Leeg laten: de eerste Nord Pool-koppeling in Home Assistant wordt gebruikt. Nord Pool levert prijzen van maximaal twee maanden terug.",
+          "energyzero_entry": "Nodig voor prijzen ouder dan twee maanden, bijvoorbeeld voor vorig jaar vergelijken.",
+          "prijs_sensor": "Een sensor met recorder-statistieken van de uurprijs; wordt gebruikt als Nord Pool en EnergyZero geen prijs hebben.",
+          "eigen_systeembeheer": "Alleen bij netbeheerder Eigen: één regel per jaar, bijv. 2026: 476,76",
+          "eigen_tarieven": "Zelfde opbouw als tarieven.json, met alleen de regels die je wilt toevoegen of vervangen (voorbeeld in de README). Regels met dezelfde ingangsdatum vervangen de standaardregel."
         }
       }
     },
     "error": {
       "invalid_url_path": "Alleen kleine letters, cijfers, - en _",
-      "invalid_overrides": "Moet een object (mapping) zijn"
+      "invalid_overrides": "Moet een object (mapping) zijn",
+      "geen_jaarbedragen": "Vul per jaar een bedrag in, bijv. 2026: 476,76"
     }
   },
   "selector": {
@@ -66,8 +82,8 @@
     },
     "battery_power_sign": {
       "options": {
-        "1": "Positief = laden",
-        "-1": "Positief = ontladen"
+        "laden": "Positief = laden",
+        "ontladen": "Positief = ontladen"
       }
     },
     "stroom_totaal": {
@@ -82,6 +98,27 @@
         "light": "Licht",
         "dark": "Donker",
         "auto": "Volg Home Assistant"
+      }
+    },
+    "prijsmodel": {
+      "options": {
+        "auto": "Automatisch",
+        "eigen": "Eigen rekenmodel",
+        "ha": "Energie-dashboard van Home Assistant",
+        "vast": "Vaste prijs"
+      }
+    },
+    "prijs_sensor_soort": {
+      "options": {
+        "markt_excl_btw": "Marktprijs excl. btw",
+        "markt_incl_btw": "Marktprijs incl. btw",
+        "all_in": "All-in (markt incl. btw + inkoopvergoeding + energiebelasting)"
+      }
+    },
+    "netbeheerder": {
+      "options": {
+        "stedin_3x25": "Stedin t/m 3x25 A",
+        "eigen": "Eigen bedragen per jaar"
       }
     }
   }

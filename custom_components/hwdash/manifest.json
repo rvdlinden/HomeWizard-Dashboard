@@ -1,6 +1,10 @@
 {
   "domain": "hwdash",
   "name": "HomeWizard Dashboard",
+  "after_dependencies": [
+    "energyzero",
+    "nordpool"
+  ],
   "codeowners": [
     "@rvdlinden"
   ],
@@ -8,7 +12,9 @@
   "dependencies": [
     "frontend",
     "http",
-    "panel_custom"
+    "panel_custom",
+    "recorder",
+    "websocket_api"
   ],
   "documentation": "https://github.com/rvdlinden/HomeWizard-Dashboard",
   "integration_type": "service",
@@ -16,5 +22,5 @@
   "issue_tracker": "https://github.com/rvdlinden/HomeWizard-Dashboard/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.3.0"
+  "version": "2.0.0"
 }
