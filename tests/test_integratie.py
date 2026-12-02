@@ -166,7 +166,7 @@ async def test_opties(hass: HomeAssistant, recorder_mock: Recorder) -> None:
         basis = {"sidebar_title": "HomeWizard", "sidebar_icon": "mdi:home", "url_path": "homewizard",
                  "require_admin": False, "thema": "light", "prijs_kwh": 0.4, "saldering": True,
                  "teruglever_prijs": 0.0, "stroom_totaal": "auto", "jaar_start_dag": 19, "jaar_start_maand": 5,
-                 "solar_counter": "auto", "battery_power_sign": "1", "prijsmodel": "eigen", "gebied": "NL",
+                 "solar_counter": "auto", "battery_power_sign": "ontladen", "prijsmodel": "eigen", "gebied": "NL",
                  "prijs_sensor_soort": "all_in", "netbeheerder": "eigen"}
         result = await hass.config_entries.options.async_configure(result["flow_id"], basis)
         assert result["errors"] == {"eigen_systeembeheer": "geen_jaarbedragen"}
@@ -176,3 +176,13 @@ async def test_opties(hass: HomeAssistant, recorder_mock: Recorder) -> None:
     assert entry.options["prijsmodel"] == "eigen"
     assert entry.options["eigen_tarieven"] == {}          # leeggemaakt veld blijft niet hangen
     assert entry.options["nordpool_entry"] is None
+    assert entry.options["battery_power_sign"] == "ontladen"
+
+
+@pytest.mark.parametrize(("waarde", "teken"), [("-1", -1), ("1", 1), ("ontladen", -1), ("laden", 1)])
+async def test_teken_batterij_ook_oude_waarden(hass: HomeAssistant, recorder_mock: Recorder, paneel,
+                                               waarde: str, teken: int) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, options={"battery_power_sign": waarde})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert paneel.call_args.kwargs["config"]["battery_power_sign"] == teken

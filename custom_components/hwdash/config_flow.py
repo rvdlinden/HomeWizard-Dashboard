@@ -93,11 +93,16 @@ def _data_schema(d: dict[str, Any]) -> dict:
         vol.Required(CONF_SOLAR_COUNTER, default=d[CONF_SOLAR_COUNTER]): SelectSelector(
             SelectSelectorConfig(options=["auto", "import", "export"], translation_key="solar_counter",
                                  mode=SelectSelectorMode.DROPDOWN)),
-        vol.Required(CONF_BATTERY_SIGN, default=d[CONF_BATTERY_SIGN]): SelectSelector(
-            SelectSelectorConfig(options=["1", "-1"], translation_key="battery_power_sign",
+        vol.Required(CONF_BATTERY_SIGN, default=_battery_sign(d[CONF_BATTERY_SIGN])): SelectSelector(
+            SelectSelectorConfig(options=["laden", "ontladen"], translation_key="battery_power_sign",
                                  mode=SelectSelectorMode.DROPDOWN)),
         vol.Optional(CONF_OVERRIDES, default=d[CONF_OVERRIDES]): ObjectSelector(),
     }
+
+
+def _battery_sign(waarde: str) -> str:
+    """Vóór 2.0.0 heetten de keuzes "1" en "-1"; hassfest staat "-1" niet toe als vertaalsleutel."""
+    return {"1": "laden", "-1": "ontladen"}.get(str(waarde), waarde)
 
 
 def _model_schema(d: dict[str, Any]) -> dict:

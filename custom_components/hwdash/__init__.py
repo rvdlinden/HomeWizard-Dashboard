@@ -132,7 +132,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "prijs_kwh": float(_opt(entry, CONF_PRICE)),
         "teruglever_prijs": None if netting else float(_opt(entry, CONF_FEEDIN)),
         "solar_counter": _opt(entry, CONF_SOLAR_COUNTER),
-        "battery_power_sign": int(_opt(entry, CONF_BATTERY_SIGN)),
+        # "ontladen" (en "-1" uit versies vóór 2.0.0): positief vermogen betekent ontladen
+        "battery_power_sign": -1 if _opt(entry, CONF_BATTERY_SIGN) in ("ontladen", "-1") else 1,
         "stroom_totaal": _opt(entry, CONF_GRID_VIEW),
         "jaar_start": [int(_opt(entry, CONF_YEAR_DAY)), int(_opt(entry, CONF_YEAR_MONTH))],
         "thema": _opt(entry, CONF_THEME),

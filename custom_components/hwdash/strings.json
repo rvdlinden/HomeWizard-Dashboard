@@ -82,8 +82,8 @@
     },
     "battery_power_sign": {
       "options": {
-        "1": "Positive = charging",
-        "-1": "Positive = discharging"
+        "laden": "Positive = charging",
+        "ontladen": "Positive = discharging"
       }
     },
     "stroom_totaal": {

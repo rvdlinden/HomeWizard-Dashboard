@@ -42,7 +42,7 @@ DEFAULTS = {
     CONF_NETTING: True,
     CONF_FEEDIN: 0.0,
     CONF_SOLAR_COUNTER: "auto",
-    CONF_BATTERY_SIGN: "1",
+    CONF_BATTERY_SIGN: "laden",
     CONF_GRID_VIEW: "auto",
     CONF_YEAR_DAY: 1,
     CONF_YEAR_MONTH: 1,
