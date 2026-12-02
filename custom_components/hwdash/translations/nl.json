@@ -62,7 +62,7 @@
           "energyzero_entry": "Nodig voor prijzen ouder dan twee maanden, bijvoorbeeld voor vorig jaar vergelijken.",
           "prijs_sensor": "Een sensor met recorder-statistieken van de uurprijs; wordt gebruikt als Nord Pool en EnergyZero geen prijs hebben.",
           "eigen_systeembeheer": "Alleen bij netbeheerder Eigen: één regel per jaar, bijv. 2026: 476,76",
-          "eigen_tarieven": "Zelfde opbouw als tarieven.json, bijv. {\"leverancier\": {\"inkoopvergoeding\": [{\"vanaf\": \"2027-04-01\", \"tarief\": 0.01}]}}. Regels met dezelfde ingangsdatum vervangen de standaardregel."
+          "eigen_tarieven": "Zelfde opbouw als tarieven.json, met alleen de regels die je wilt toevoegen of vervangen (voorbeeld in de README). Regels met dezelfde ingangsdatum vervangen de standaardregel."
         }
       }
     },

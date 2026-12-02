@@ -62,7 +62,7 @@
           "energyzero_entry": "Needed for prices older than two months, e.g. to compare with last year.",
           "prijs_sensor": "A sensor with recorder statistics of the hourly price; used when Nord Pool and EnergyZero have no price.",
           "eigen_systeembeheer": "Only with grid operator Own: one line per year, e.g. 2026: 476.76",
-          "eigen_tarieven": "Same structure as tarieven.json, e.g. {\"leverancier\": {\"inkoopvergoeding\": [{\"vanaf\": \"2027-04-01\", \"tarief\": 0.01}]}}. Lines with the same start date replace the default line."
+          "eigen_tarieven": "Same structure as tarieven.json, with only the lines you want to add or replace (example in the README). Lines with the same start date replace the default line."
         }
       }
     },
