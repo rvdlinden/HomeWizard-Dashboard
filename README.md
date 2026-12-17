@@ -26,7 +26,9 @@ De data komt uit de HomeWizard-integratie die je al in HA hebt draaien.
   kaarten tegelijk. Aanraakcursor met waarden per grafiek. Hetzelfde kleurgebruik als de app
   (paars = afname/laden, groen = opwek/teruglevering/ontladen, blauw = zelfvoorzienend/water).
 - **Zelfvoorzienend** telt zoals de app: opwek min teruglevering (dus ook wat de batterij in
-  gaat). Stroomverbruik is afname van het net plus zelfvoorzienend.
+  gaat). Stroomverbruik is afname van het net plus zelfvoorzienend. Bij Dag en Nu toont de
+  grafiek drie vlakken over elkaar: verbruik (paars) achter, opwek (groen) in het midden en
+  zelfvoorzienend (blauw) vooraan.
 - **Stroom totaal** toont bij saldering de netto afname (afname min teruglevering) met de netto
   kosten, net als de app. Zonder saldering (standaard vanaf 2027) staan afname met kosten en
   teruglevering met vergoeding apart.
