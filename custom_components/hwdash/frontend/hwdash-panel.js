@@ -3,7 +3,7 @@
  * Zelfde weergave als de HomeWizard Energy-app; alle data via de HA-sessie
  * (hass.states en hass.callWS), dus zonder tokens of losse servers.
  * ===================================================================== */
-const HWDASH_VERSION = "2.0.3";
+const HWDASH_VERSION = "2.0.4";
 const CHART_URL = new URL("./chart.umd.min.js", import.meta.url).href;
 
 function loadChart() {
@@ -733,6 +733,14 @@ function ds(label, data, col, o={}){
     pointRadius:0, pointHitRadius:6, borderWidth:2, tension:.25, fill:line?"origin":false,
     stack:"a", spanGaps:false, unit:o.unit||"", _col:col}, bar, o);
 }
+// Zelfvoorzienend bij Dag en Nu, zoals de app: drie vlakken over elkaar, niet gestapeld.
+// Achter: verbruik (paars), midden: opwek van de zonnepanelen (groen), voor: eigen gebruik (blauw).
+// Chart.js tekent een hogere order eerst, dus verder naar achteren.
+function zelfLagen(verbruik, opwek, zelf, o){
+  return [ ds("Verbruik", verbruik, COL.net, {...o, order:3, sym:"↓"}),
+           ds("Opwek", opwek, COL.zon, {...o, order:2}),
+           ds("Zelfvoorzienend", zelf, COL.zelf, {...o, order:1, sym:"⇕"}) ];
+}
 // laadniveau: witte lijn op een eigen (onzichtbare) 0-100%-as; order -1 = als laatste getekend, dus bovenop
 const socDs = data => ({label:"Laadniveau",type:"line",data,borderColor:COL.soc,borderWidth:1.5,pointRadius:0,
   tension:.3,fill:false,yAxisID:"y2",unit:"%",_col:COL.soc,order:-1});
@@ -943,11 +951,14 @@ function mountDashboard(host, root, data){
       head: apart ? many([[f1(T.imp),COL.net],[f1(T.exp),COL.terug]],"kWh")
         : T.imp-T.exp < 0 ? one(f1(T.exp-T.imp),"kWh",COL.terug) : one(f1(T.imp-T.exp),"kWh",COL.net), // netto teruglevering: groen
       datasets:[ ds("Net",cv(s.imp),COL.net,o({sym:"↓"})), {...neg(s.exp,"Teruglevering",COL.terug), sym:"↑"} ]});
-    if(has("zelf")) C.push({id:"zelf", name:"Zelfvoorzienend", icon:IC.zelf,
+    if(has("zelf")) C.push(isDay ? {id:"zelf", name:"Zelfvoorzienend", icon:IC.zelf, overlap:true,
+      head:many([[f1(T.zelf),COL.zelf],[f1(T.imp),COL.net],[f1(T.exp),COL.terug]],"kWh"),
+      datasets:zelfLagen(cv(s.verbruik), cv(s.solar), cv(s.zelf), o) }
+      : {id:"zelf", name:"Zelfvoorzienend", icon:IC.zelf,
       head:many([[f1(T.zelf),COL.zelf],[f1(T.imp),COL.net],[f1(T.exp),COL.terug]],"kWh"),
       legend:[[[COL.zelf,COL.net],"Verbruik"],[[COL.zelf,COL.terug],"Opwek"]],
-      datasets:[ ds("Zelfvoorzienend",cv(s.zelf),COL.zelf,o({sym:"⇕"})), ds("Net",cv(s.imp),COL.net,o({fill:isDay?"-1":false, sym:"↓"})) ]
-        .concat(isDay?[]:[ds("Teruglevering",cv(s.exp),COL.terug,o({sym:"↑"}))]) });
+      datasets:[ ds("Zelfvoorzienend",cv(s.zelf),COL.zelf,o({sym:"⇕"})), ds("Net",cv(s.imp),COL.net,o({sym:"↓"})),
+                 ds("Teruglevering",cv(s.exp),COL.terug,o({sym:"↑"})) ] });
     if(has("zon")) C.push({id:"zon", name:"Zonnepanelen", icon:IC.zon,
       head:one(f1(T.solar),"kWh",COL.zon), datasets:[ ds("Opwek",cv(s.solar),COL.zon,o()) ]});
     if(has("batterij")){
@@ -976,10 +987,10 @@ function mountDashboard(host, root, data){
       head:n.grid<0 ? one(fW(-n.grid),"W",COL.terug) : one(fW(n.grid),"W",COL.net),
       datasets:[ ds("Net",p(x=>x.grid==null?null:Math.max(x.grid,0)),COL.net,o),
                  ds("Teruglevering",p(x=>x.grid==null?null:Math.min(x.grid,0)),COL.terug,{...o,stack:"b"}) ]});
-    if(has("zelf")) C.push({id:"zelf", name:"Zelfvoorzienend", icon:IC.zelf,
-      head:many([[fW(n.solar),COL.zelf],[fW(n.verbruik),COL.net]],"W"),
-      datasets:[ ds("Opwek",p(x=>x.solar),COL.zelf,o),
-                 ds("Verbruik",p(x=>x.verbruik),COL.net,{...o,fill:false,stack:"b",backgroundColor:"transparent"}) ]});
+    const zelfNu = x => x.verbruik==null ? null : Math.max(0, Math.min(x.solar||0, x.verbruik-Math.max(x.grid||0,0)));
+    if(has("zelf")) C.push({id:"zelf", name:"Zelfvoorzienend", icon:IC.zelf, overlap:true,
+      head:many([[fW(zelfNu(n)),COL.zelf],[fW(n.solar),COL.zon],[fW(n.verbruik),COL.net]],"W"),
+      datasets:zelfLagen(p(x=>x.verbruik), p(x=>x.solar), p(zelfNu), o) });
     if(has("zon")) C.push({id:"zon", name:"Zonnepanelen", icon:IC.zon,
       head:one(fW(n.solar),"W",COL.zon), datasets:[ ds("Opwek",p(x=>x.solar),COL.zon,o) ]});
     if(has("batterij")){
@@ -1056,7 +1067,7 @@ function mountDashboard(host, root, data){
     if(live) Object.assign(opts.scales.x.ticks, {autoSkip:false,
       callback(v,i){   // vier tijden, gelijk verdeeld; leest de actuele labels want live worden alleen de data vervangen
         const L=this.chart.data.labels, step=Math.max(1, Math.ceil(L.length/(detail?6:4))); return i%step===0?L[i]:null; }});
-    if(c.flat || (!isDay && !live)){       // spanning en alle staafgrafieken: niet stapelen
+    if(c.flat || c.overlap || (!isDay && !live)){   // spanning, overlappende vlakken en staafgrafieken: niet stapelen
       opts.scales.x.stacked = opts.scales.y.stacked = false;
     }
     if(c.flat){
