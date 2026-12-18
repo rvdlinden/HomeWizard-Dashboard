@@ -3,7 +3,7 @@
  * Zelfde weergave als de HomeWizard Energy-app; alle data via de HA-sessie
  * (hass.states en hass.callWS), dus zonder tokens of losse servers.
  * ===================================================================== */
-const HWDASH_VERSION = "2.0.4";
+const HWDASH_VERSION = "2.0.5";
 const CHART_URL = new URL("./chart.umd.min.js", import.meta.url).href;
 
 function loadChart() {
@@ -771,6 +771,21 @@ const glow = { id:"glow",
   beforeDatasetDraw(c,a){ const d=c.data.datasets[a.index]; if(d.yAxisID==="y2") return; c.ctx.save();
     c.ctx.shadowColor=(d._col||"#ffffff")+"dd"; c.ctx.shadowBlur=d.type==="bar"?18:16; },
   afterDatasetDraw(c,a){ if(c.data.datasets[a.index].yAxisID!=="y2") c.ctx.restore(); } };
+// vorig jaar: elk punt midden boven de staaf met dezelfde kleur (staven staan naast elkaar), en de stippen
+// vóór de staven; de lijn zelf blijft erachter. Kan direct op de elementen omdat animaties uit staan.
+const prevYear = { id:"vorigjaar",
+  afterDatasetsUpdate(c){
+    c.data.datasets.forEach((d,i)=>{ if(!d._prev) return;
+      const bi=c.data.datasets.findIndex(x=>x.type==="bar" && x.label===d._bar); if(bi<0) return;
+      const bars=c.getDatasetMeta(bi).data, meta=c.getDatasetMeta(i);
+      meta.data.forEach((pt,k)=>{ if(bars[k]) pt.x=bars[k].x; });
+      if(meta.dataset) meta.dataset.points=meta.data;   // lijn opnieuw laten berekenen met de nieuwe x
+    });
+  },
+  afterDatasetsDraw(c){
+    c.data.datasets.forEach((d,i)=>{ if(!d._prev || !c.isDatasetVisible(i)) return;
+      c.getDatasetMeta(i).data.forEach(pt=>{ if(!pt.skip) pt.draw(c.ctx, c.chartArea); }); });
+  } };
 const crosshair = { id:"cross", afterDatasetsDraw(c){
   const a=c.tooltip?.getActiveElements?.(); if(!a||!a.length) return;
   const x=a[0].element.x, {top,bottom}=c.chartArea, g=c.ctx;
@@ -1080,7 +1095,7 @@ function mountDashboard(host, root, data){
     // detail krijgt eigen kopieën van de datasets: Chart.js koppelt een dataset aan één grafiek
     const datasets = detail ? c.datasets.map(d=>({...d})) : c.datasets;
     return {type, data:{labels, datasets}, options:opts,
-      plugins:[crosshair, ...(c.limit?[limitLine(c.limit)]:[]), ...(detail?[valueLabels]:[]),
+      plugins:[...(c.datasets.some(d=>d._prev)?[prevYear]:[]), crosshair, ...(c.limit?[limitLine(c.limit)]:[]), ...(detail?[valueLabels]:[]),
                ...(host.classList.contains("dark")?[glow]:[])]};
   }
 
@@ -1168,7 +1183,7 @@ function mountDashboard(host, root, data){
         const col=lighten(b._col,.45);
         return {label:b.label+" vorig jaar", type:"line", data:Array.from({length:n},(_,k)=>src.data[k]??null),
           borderColor:col, backgroundColor:"transparent", borderWidth:1.5, pointRadius:1.8, pointBackgroundColor:col,
-          pointHitRadius:6, tension:.3, cubicInterpolationMode:"monotone", fill:false, order:1, stack:"vj"+i, unit:b.unit, sym:b.sym, _col:col, _prev:true};
+          pointHitRadius:6, tension:.3, cubicInterpolationMode:"monotone", fill:false, order:1, stack:"vj"+i, unit:b.unit, sym:b.sym, _col:col, _prev:true, _bar:b.label};
       }).filter(Boolean);
       return {...c, datasets:c.datasets.concat(lines)};
     });

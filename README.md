@@ -15,7 +15,8 @@ De data komt uit de HomeWizard-integratie die je al in HA hebt draaien.
   zelfvoorzienend, laden en ontladen naast elkaar); Maand toont staven per weeknummer.
 - **Vorig jaar vergelijken:** met de klok-knop links in de datumnavigatie verschijnt in Week,
   Maand en Jaar per staafkleur een dunne, lichtere lijn met dezelfde periode een jaar eerder
-  (week 48 tegenover week 48). Niet bij Overvoltage. De keuze wordt per apparaat onthouden.
+  (week 48 tegenover week 48). Elk punt staat midden op de staaf met dezelfde kleur; de lijn ligt
+  achter de staven, de punten ervoor. Niet bij Overvoltage. De keuze wordt per apparaat onthouden.
 - **Detailscherm per grafiek:** tik op het icoon van een kaart. Schermvullend met legenda, de
   geselecteerde staaf met alle waarden en de waarde boven elke staaf; kantel je telefoon voor een
   liggende weergave. De terug-pijl (of de terugknop) brengt je terug.
